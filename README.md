@@ -66,11 +66,11 @@ Claude Code already has good ways to work from your phone. **PocketPigeon is for
 
 | | PocketPigeon | [Remote Control](https://code.claude.com/docs/en/remote-control) | [Cloud sessions](https://code.claude.com/docs/en/claude-code-on-the-web) |
 |---|---|---|---|
-| **Where Claude works** | Your Mac | Your Mac | A fresh Ubuntu machine, by default |
-| **Tests that need your Mac**, such as Xcode, simulators or local databases | Yes | Yes | No |
-| **What must be running** | A small background service that starts at login | A Claude Code session or server | Nothing on your Mac |
-| **If your Mac loses its connection** | Keeps trying until it’s back | Server mode stops after about 10 minutes | Not affected |
-| **Claude usage** | Your normal plan limits | Your normal plan limits | Your normal plan limits |
+| **Runs on** | Your Mac | Your Mac | Ubuntu cloud VM |
+| **Xcode, simulators, local databases** | Yes | Yes | No |
+| **Needs running** | Background service | Open session or server | Nothing |
+| **If your Mac goes offline** | Keeps retrying | Server stops in ~10 min | Not affected |
+| **Claude usage** | Plan limits | Plan limits | Plan limits |
 
 **Why you might prefer PocketPigeon**
 
@@ -87,7 +87,7 @@ Claude Code already has good ways to work from your phone. **PocketPigeon is for
 - **Cloud sessions** keep working when your Mac is off.
 - **Anthropic’s [Telegram channel](https://code.claude.com/docs/en/channels)**, a research preview, sends messages into a session you keep open.
 
-<sub>Compared with Claude’s documentation in December 2026.</sub>
+<sub>Compared with Claude’s documentation in December 2026, using the default cloud environment.</sub>
 
 ## Read this before you install
 
