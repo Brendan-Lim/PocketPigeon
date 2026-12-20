@@ -17,8 +17,8 @@ if (!TOKEN) {
 }
 const ALLOWED = new Set(splitList(process.env.ALLOWED_USER_IDS));
 // Folders to search for repos (/repos, /cwd <name>). The first one is the default working folder.
-const PROJECT_ROOTS = splitList(process.env.PROJECT_ROOTS || '~/Documents').map(expandHome);
-const DEFAULT_CWD = expandHome(process.env.CLAUDE_CWD || PROJECT_ROOTS[0] || os.homedir());
+const PROJECT_ROOTS = splitList(process.env.PROJECT_ROOTS || '~/Documents').map(expandHome).map(realDir);
+const DEFAULT_CWD = realDir(expandHome(process.env.CLAUDE_CWD || PROJECT_ROOTS[0] || os.homedir()));
 const ADD_DIRS = splitList(process.env.CLAUDE_ADD_DIRS).map(expandHome);
 const PERMISSION_MODE = process.env.CLAUDE_PERMISSION_MODE || 'auto';
 const CLAUDE_BIN = process.env.CLAUDE_BIN || 'claude';
@@ -841,6 +841,14 @@ function splitList(s) {
 }
 function expandHome(p) {
   return p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p;
+}
+// Follows symlinks, so folder paths can be compared as text. A missing folder is returned unchanged.
+function realDir(p) {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    return p;
+  }
 }
 function oneLine(s, max) {
   s = s.replace(/\s+/g, ' ').trim();
