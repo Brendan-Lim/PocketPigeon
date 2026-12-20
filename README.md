@@ -1,0 +1,188 @@
+<div align="center">
+
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/hero-mobile-dark.webp">
+  <source media="(max-width: 600px)" srcset="docs/media/hero-mobile-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.webp">
+  <img src="docs/media/hero-light.webp" width="100%" alt="PocketPigeon. Message Claude Code from your phone. It flies back with the answer. A pigeon holding an envelope stands on an example chat about fixing a failing build.">
+</picture>
+
+<br>
+
+**PocketPigeon lets you run Claude Code on your Mac by messaging a Telegram bot.**<br>
+Ask from your phone, watch each step as it happens, and get the answer in the chat.
+
+<br>
+
+[**Get started**](#get-started) &nbsp;·&nbsp; [**Commands**](#commands) &nbsp;·&nbsp; [**Security**](#read-this-before-you-install)
+
+<sub>Free and open source &nbsp;·&nbsp; one file, no dependencies &nbsp;·&nbsp; Node 18 or later &nbsp;·&nbsp; macOS</sub>
+
+</div>
+
+<br>
+
+## Your Mac is at your desk. You’re not.
+
+You’re on the train when you remember the failing build. The repo, the tools and Claude Code are all on the Mac at home, and all you have is your phone.
+
+**Send the bot a message.** Claude Code runs on your Mac, in your repos, with your setup. You see which commands it runs and which files it edits, then the answer arrives as a new message. Reply “now commit it” and it carries on in the same conversation.
+
+## What you get
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<b>One chat, every repo</b><br>
+Claude is told which repos are in your projects folder, so “in my-app, why is the build failing?” works. Use <code>/cwd my-app</code> to focus on one.
+</td>
+<td width="50%" valign="top">
+<b>Progress you can follow</b><br>
+One status message updates as Claude works. Queue more messages while it runs, or send <code>/stop</code>.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<b>Fresh starts after a break</b><br>
+Come back to a long conversation after an hour and PocketPigeon starts a new one, carrying over your last three exchanges. <code>/back</code> undoes it.
+</td>
+<td width="50%" valign="top">
+<b>Pick it up at your desk</b><br>
+Conversations are ordinary Claude Code sessions. Get the ID from <code>/status</code> and run <code>claude --resume &lt;id&gt;</code> in the same folder.
+</td>
+</tr>
+</table>
+
+## Read this before you install
+
+> [!WARNING]
+> Anyone who controls an allowed Telegram account can run commands on your Mac. Turn on two-step verification in Telegram, and only add your own user ID to `ALLOWED_USER_IDS`.
+
+- **Only listed users get through.** Messages from anyone else are ignored. Use the bot in a private chat: in a group, everyone can read its replies.
+- **Nobody can approve actions mid-task.** By default, Claude Code’s `auto` permission mode runs routine actions and blocks risky ones. Set `CLAUDE_PERMISSION_MODE=plan` if you want Claude to read and plan without changing anything.
+- **No open ports.** Your Mac asks Telegram for new messages, so nothing on it is exposed to the internet.
+- **Your messages pass through Telegram.** Bot chats are not end-to-end encrypted, so don’t send passwords or keys. Claude Code sends your prompts and the code it reads to Anthropic, as it does in your terminal.
+- **Your settings stay on your Mac.** The bot token, chat state and logs are in the PocketPigeon folder and excluded from git. The token is also removed from the environment Claude runs in.
+
+## Get started
+
+You need a Mac, [Node.js](https://nodejs.org) 18 or later, and [Claude Code](https://code.claude.com/docs) installed and signed in.
+
+**1 · Create a bot.** In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and copy the token.
+
+**2 · Download PocketPigeon.**
+
+```bash
+git clone https://github.com/Brendan-Lim/PocketPigeon.git
+cd PocketPigeon
+cp .env.example .env
+chmod 600 .env
+```
+
+Open `.env` and set `TELEGRAM_BOT_TOKEN`. If your repos aren’t in `~/Documents`, change `PROJECT_ROOTS` too.
+
+**3 · Allow yourself.** Run `npm start` and message your bot. It replies with your Telegram user ID. Put that in `ALLOWED_USER_IDS`, then press <kbd>Ctrl</kbd><kbd>C</kbd> to stop the bot.
+
+**4 · Keep it running.**
+
+```bash
+./service.sh install
+```
+
+The bot now starts when you log in and restarts if it crashes. Send `/help` to check that it’s there.
+
+> [!NOTE]
+> Your Mac must be awake and online. The service prevents idle sleep, but closing the lid on battery still puts a MacBook to sleep.
+
+<details>
+<summary><strong>Manage the background service</strong></summary>
+
+<br>
+
+```bash
+./service.sh restart     # after changing .env or updating
+./service.sh uninstall   # stop it and remove it from login
+tail -f logs/bot.log     # see what it is doing
+```
+
+</details>
+
+## Commands
+
+Any other message goes to Claude, including slash commands such as `/compact` and your own skills.
+
+| Command | What it does |
+|---|---|
+| `/new` | Start a fresh conversation |
+| `/back` | Return to the one before the last fresh start |
+| `/stop` | Cancel the running task and the queue |
+| `/status` | Show the folder, session ID, queue and settings |
+| `/repos` | List your repos |
+| `/cwd <name or path>` | Focus on one repo or folder |
+| `/home` | Go back to all repos |
+| `/model`, `/effort` | Choose the model and how hard it thinks |
+| `/autonew on\|off\|<minutes>` | Control automatic fresh starts |
+| `/account` | List Claude accounts, or switch between them |
+| `/help` | Explain all of this in the chat |
+
+<details>
+<summary><strong>Settings in <code>.env</code></strong></summary>
+
+<br>
+
+| Setting | Default | What it does |
+|---|---|---|
+| `TELEGRAM_BOT_TOKEN` | required | The token from @BotFather |
+| `ALLOWED_USER_IDS` | empty | Who can use the bot, separated by commas |
+| `PROJECT_ROOTS` | `~/Documents` | Where your repos are, separated by commas |
+| `CLAUDE_PERMISSION_MODE` | `auto` | `auto`, `acceptEdits`, `plan` or `bypassPermissions` |
+| `CLAUDE_MODEL`, `CLAUDE_EFFORT` | Claude Code’s own | Defaults for every chat |
+| `CLAUDE_TIMEOUT_MIN` | `60` | Stop a task after this many minutes |
+| `AUTO_NEW_IDLE_MIN` | `60` | Idle minutes before a fresh start; `0` turns it off |
+| `AUTO_NEW_MIN_TOKENS` | `100000` | Only start fresh if the conversation is at least this long |
+
+[.env.example](.env.example) lists the rest.
+
+</details>
+
+## How it works
+
+**Each message is one `claude -p` run that resumes your conversation.**
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 300, "rankSpacing": 24, "nodeSpacing": 24}}}%%
+flowchart TD
+    A["Your Telegram message"] --> B{"Allowed user?"}
+    B -->|No| C["Ignored"]
+    B -->|Yes| D{"Long conversation,<br/>idle for an hour?"}
+    D -->|No| E["Resume it"]
+    D -->|Yes| F["Start fresh with the<br/>last three exchanges"]
+    E --> G["Claude Code runs on your Mac"]
+    F --> G
+    G --> H["Live status, then the answer"]
+```
+
+Why start fresh? Claude resends the whole conversation with every step. While you’re active, most of that comes from a cache at a lower cost. After about an hour the cache expires, and the next message has to process everything again. In the long conversation that prompted this feature, one message after a five-hour break reprocessed about 359,000 tokens; a quick follow-up needed about 750.
+
+The whole bot is in [bot.mjs](bot.mjs).
+
+## What’s next
+
+- Photos and files. PocketPigeon reads text only for now.
+- A background service for Linux. The included one uses macOS `launchd`.
+
+## Licence
+
+[MIT](LICENSE). Built with AI coding assistance.
+
+PocketPigeon is an independent project. It is not affiliated with or endorsed by Anthropic or Telegram.
+
+<br>
+
+<div align="center">
+<img src="docs/media/pigeon.svg" width="84" alt="">
+<br>
+<sub>It flies back with the answer.</sub>
+<br>
+<sub>Built by <a href="https://github.com/Brendan-Lim">Brendan Lim</a></sub>
+</div>

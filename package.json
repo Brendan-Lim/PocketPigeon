@@ -1,0 +1,14 @@
+{
+  "name": "pocketpigeon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Message Claude Code on your Mac from Telegram",
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node bot.mjs",
+    "install-service": "./service.sh install",
+    "uninstall-service": "./service.sh uninstall"
+  }
+}

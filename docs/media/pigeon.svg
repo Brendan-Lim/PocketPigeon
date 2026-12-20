@@ -1,0 +1,15 @@
+<svg viewBox="0 0 330 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="PocketPigeon mascot">
+<defs><linearGradient id="na" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#7C93A8"/><stop offset=".34" stop-color="#1FA08C"/><stop offset=".68" stop-color="#8B5FC4"/><stop offset="1" stop-color="#8FA3B6"/></linearGradient></defs>
+<g stroke="#E2685F" stroke-width="7" stroke-linecap="round" fill="none"><path d="M150 200V236M150 236l-17 6M150 236l15 6M150 236h-20"/><path d="M182 198V236M182 236l-17 6M182 236l15 6M182 236h-20"/></g>
+<path d="M214 146 L318 176 Q326 180 320 188 L300 196 L206 192Z" fill="#54677B"/>
+<path d="M286 167L318 176Q326 180 320 188L300 196L276 195Z" fill="#2C3A49"/>
+<path d="M124 66C150 92 200 108 236 150C252 170 232 202 178 208C112 214 74 180 74 130C74 104 78 84 84 66Z" fill="#8FA3B6"/>
+<path d="M66 58C66 84 74 100 73 128C92 146 134 138 152 98C140 88 132 76 132 58Z" fill="url(#na)"/>
+<circle cx="99" cy="54" r="35" fill="#7C93A8"/>
+<path d="M130 122C170 104 226 130 270 176C222 196 168 196 142 176C122 160 116 134 130 122Z" fill="#B4C3D1"/>
+<path d="M190 121C204 142 204 168 190 190L204 190C218 168 217 148 206 128Z" fill="#2C3A49"/>
+<path d="M222 138C232 154 231 172 221 189L235 186C244 173 244 161 238 149Z" fill="#2C3A49"/>
+<path d="M68 52L40 64Q38 68 43 69L70 68Z" fill="#2C3A49"/><ellipse cx="67" cy="53" rx="9" ry="6" fill="#F4F7FA"/>
+<circle cx="90" cy="47" r="10" fill="#F08A3C"/><circle cx="89" cy="47" r="5" fill="#17202A"/><circle cx="87" cy="45" r="1.8" fill="#fff"/>
+<g transform="rotate(-8 34 84)"><rect x="2" y="64" width="62" height="42" rx="4" fill="#FFFFFF" stroke="#2C3A49" stroke-width="3.5"/><path d="M4 67L33 90L62 67" fill="none" stroke="#2C3A49" stroke-width="3.5" stroke-linejoin="round"/><circle cx="33" cy="89" r="6" fill="#E2685F"/></g>
+</svg>
