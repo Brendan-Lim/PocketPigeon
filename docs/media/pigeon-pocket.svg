@@ -1,0 +1,16 @@
+<svg viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The PocketPigeon mascot in a denim pocket">
+<defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1FA08C"/><stop offset=".55" stop-color="#8B5FC4"/><stop offset="1" stop-color="#8FA3B6"/></linearGradient></defs>
+<path d="M150 30C112 30 98 62 98 92C98 118 78 132 74 190H226C222 132 202 118 202 92C202 62 188 30 150 30Z" fill="#8FA3B6"/>
+<path d="M98 98C97 116 88 128 82 144C120 166 180 166 218 144C212 128 203 116 202 98C176 124 124 124 98 98Z" fill="url(#ga)"/>
+<path d="M150 22C112 22 96 52 96 82C96 108 122 124 150 124C178 124 204 108 204 82C204 52 188 22 150 22Z" fill="#7C93A8"/>
+<g><circle cx="122" cy="74" r="14" fill="#F08A3C"/><circle cx="124" cy="75" r="7.5" fill="#17202A"/><circle cx="121" cy="71" r="2.6" fill="#fff"/>
+<circle cx="178" cy="74" r="14" fill="#F08A3C"/><circle cx="176" cy="75" r="7.5" fill="#17202A"/><circle cx="173" cy="71" r="2.6" fill="#fff"/></g>
+<path d="M138 92H162L153 114Q150 119 147 114Z" fill="#3D5268"/><ellipse cx="143" cy="90" rx="9" ry="6.5" fill="#F4F7FA"/><ellipse cx="157" cy="90" rx="9" ry="6.5" fill="#F4F7FA"/>
+<g transform="rotate(14 214 150)"><rect x="176" y="112" width="76" height="80" rx="5" fill="#fff" stroke="#2C3A49" stroke-width="4"/><path d="M178 115L214 143L250 115" fill="none" stroke="#2C3A49" stroke-width="4" stroke-linejoin="round"/><circle cx="214" cy="142" r="7.5" fill="#E2685F"/></g>
+<path d="M46 164H254V236Q254 250 242 256L160 293Q150 297 140 293L58 256Q46 250 46 236Z" fill="#2F6796"/>
+<path d="M44 158Q44 152 50 152H250Q256 152 256 158V180H44Z" fill="#24527A"/>
+<path d="M54 172H246" stroke="#F3B765" stroke-width="3.5" stroke-dasharray="10 7" fill="none"/>
+<path d="M57 190V234Q57 243 65 247L144 282Q150 285 156 282L235 247Q243 243 243 234V190" stroke="#F3B765" stroke-width="3.5" stroke-dasharray="10 7" fill="none"/>
+<path d="M70 146C70 136 84 132 98 136C112 140 118 152 114 172C111 188 101 196 94 196C84 196 70 172 70 146Z" fill="#B4C3D1"/>
+<path d="M74 164C88 160 102 160 116 163L114 173C102 170 90 170 78 174Z" fill="#2C3A49"/><path d="M82 181C92 178 102 178 111 180L106 189C100 187 93 187 87 189Z" fill="#2C3A49"/>
+</svg>

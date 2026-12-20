@@ -1,0 +1,16 @@
+<svg viewBox="26 0 326 238" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The PocketPigeon mascot flying with its denim pocket">
+<defs><linearGradient id="gb" x1="0" y1="0" x2="1" y2=".7"><stop offset="0" stop-color="#7C93A8"/><stop offset=".3" stop-color="#1FA08C"/><stop offset=".65" stop-color="#8B5FC4"/><stop offset="1" stop-color="#8FA3B6"/></linearGradient></defs>
+<path d="M122 112C96 84 88 44 102 8C112 12 118 18 122 26C130 26 138 32 141 41C150 43 157 52 158 62C168 70 176 86 178 112Z" fill="#54677B"/>
+<path d="M256 136L334 118Q342 117 341 125L338 134L345 142Q347 149 339 151L332 153L333 162Q332 168 325 167L250 164Z" fill="#6D8298"/>
+<path d="M309 124L334 118Q342 117 341 125L338 134L345 142Q347 149 339 151L332 153L333 162Q332 168 325 167L309 166.500Z" fill="#3D5268"/>
+<path d="M70 108C82 158 150 190 214 180C248 174 270 162 284 148C250 128 190 104 150 92C120 82 86 78 70 108Z" fill="#8FA3B6"/>
+<path d="M62 92C66 124 84 144 112 160C136 152 148 120 134 89C116 80 90 72 62 92Z" fill="url(#gb)"/>
+<circle cx="90" cy="86" r="32" fill="#7C93A8"/>
+<path d="M62 84L34 98Q32 103 38 103L66 102Z" fill="#3D5268"/><ellipse cx="62" cy="87" rx="9" ry="6" fill="#F4F7FA"/>
+<circle cx="83" cy="79" r="9.500" fill="#F08A3C"/><circle cx="82" cy="79" r="4.800" fill="#17202A"/><circle cx="80" cy="77" r="1.700" fill="#fff"/>
+<path d="M132 110C132 62 172 18 258 2C260 12 256 20 250 26C254 36 248 44 240 49C243 59 236 67 227 70C229 81 222 88 213 91C214 112 210 130 202 146C172 152 138 142 132 110Z" fill="#B4C3D1"/>
+<path d="M140 84C162 78 190 82 212 92L211 104C190 94 162 90 135 98Z" fill="#2C3A49"/><path d="M152 60C176 56 204 62 225 71L218 82C198 73 170 68 146 72Z" fill="#2C3A49"/>
+<path d="M122 92C124 124 134 148 156 168" stroke="#24527A" stroke-width="8" fill="none" stroke-linecap="round"/>
+<g transform="translate(146 158) rotate(9)"><g transform="rotate(8 46 4)"><rect x="17" y="-17" width="46" height="46" rx="4" fill="#fff" stroke="#2C3A49" stroke-width="3.2"/><path d="M19 -15L40 3L61 -15" fill="none" stroke="#2C3A49" stroke-width="3.2" stroke-linejoin="round"/><circle cx="40" cy="3" r="5" fill="#E2685F"/></g>
+<path d="M1 12H79V48Q79 56 72 59L45 71Q40 73 35 71L8 59Q1 56 1 48Z" fill="#2F6796"/><path d="M0 11Q0 7 4 7H76Q80 7 80 11V21H0Z" fill="#24527A"/>
+<path d="M6 16H74M8 27V46Q8 51 12 53L36 63Q40 65 44 63L68 53Q72 51 72 46V27" stroke="#F3B765" stroke-width="2.4" stroke-dasharray="6 4.500" fill="none"/></g></svg>

@@ -4,7 +4,7 @@
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/hero-mobile-dark.webp">
   <source media="(max-width: 600px)" srcset="docs/media/hero-mobile-light.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.webp">
-  <img src="docs/media/hero-light.webp" width="100%" alt="PocketPigeon. Message Claude Code from your phone. It flies back with the answer. A pigeon holding an envelope stands on an example chat about fixing a failing build.">
+  <img src="docs/media/hero-light.webp" width="100%" alt="PocketPigeon. Message Claude Code from your phone. It flies back with the answer. A pigeon sits in a denim pocket with an envelope, above an example chat about fixing a failing build.">
 </picture>
 
 <br>
@@ -27,6 +27,13 @@ Ask from your phone, watch each step as it happens, and get the answer in the ch
 You’re on the train when you remember the failing build. The repo, the tools and Claude Code are all on the Mac at home, and all you have is your phone.
 
 **Send the bot a message.** Claude Code runs on your Mac, in your repos, with your setup. You see which commands it runs and which files it edits, then the answer arrives as a new message. Reply “now commit it” and it carries on in the same conversation.
+
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/media/flight-mobile-dark.webp">
+  <source media="(max-width: 600px)" srcset="docs/media/flight-mobile-light.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/flight-dark.webp">
+  <img src="docs/media/flight-light.webp" width="100%" alt="The same pigeon flies from your phone to Claude Code on your Mac, carrying your message in its denim pocket.">
+</picture>
 
 ## What you get
 
@@ -68,7 +75,7 @@ Conversations are ordinary Claude Code sessions. Get the ID from <code>/status</
 
 You need a Mac, [Node.js](https://nodejs.org) 18 or later, and [Claude Code](https://code.claude.com/docs) installed and signed in.
 
-**1 · Create a bot.** In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and copy the token.
+**1 · Create a bot.** In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and copy the token. Want the pigeon as its profile picture? Send `/setuserpic` and upload [bot-avatar.png](docs/media/bot-avatar.png).
 
 **2 · Download PocketPigeon.**
 
@@ -180,7 +187,7 @@ PocketPigeon is an independent project. It is not affiliated with or endorsed by
 <br>
 
 <div align="center">
-<img src="docs/media/pigeon.svg" width="84" alt="">
+<img src="docs/media/pigeon-courier.svg" width="110" alt="">
 <br>
 <sub>It flies back with the answer.</sub>
 <br>
