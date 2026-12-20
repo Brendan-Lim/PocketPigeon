@@ -14,7 +14,7 @@ Ask from your phone, watch each step as it happens, and get the answer in the ch
 
 <br>
 
-[**Get started**](#get-started) &nbsp;·&nbsp; [**Commands**](#commands) &nbsp;·&nbsp; [**Security**](#read-this-before-you-install)
+[**Get started**](#get-started) &nbsp;·&nbsp; [**Why PocketPigeon?**](#why-not-just-use-remote-control) &nbsp;·&nbsp; [**Commands**](#commands) &nbsp;·&nbsp; [**Security**](#read-this-before-you-install)
 
 <sub>Free and open source &nbsp;·&nbsp; one file, no dependencies &nbsp;·&nbsp; Node 18 or later &nbsp;·&nbsp; macOS</sub>
 
@@ -59,6 +59,35 @@ Conversations are ordinary Claude Code sessions. Get the ID from <code>/status</
 </td>
 </tr>
 </table>
+
+## Why not just use Remote Control?
+
+Claude Code already has good ways to work from your phone. **PocketPigeon is for when you want your Mac to answer at any time, without leaving a Claude session open.**
+
+| | PocketPigeon | [Remote Control](https://code.claude.com/docs/en/remote-control) | [Cloud sessions](https://code.claude.com/docs/en/claude-code-on-the-web) |
+|---|---|---|---|
+| **Where Claude works** | Your Mac | Your Mac | A fresh Ubuntu machine, by default |
+| **Tests that need your Mac**, such as Xcode, simulators or local databases | Yes | Yes | No |
+| **What must be running** | A small background service that starts at login | A Claude Code session or server | Nothing on your Mac |
+| **If your Mac loses its connection** | Keeps trying until it’s back | Server mode stops after about 10 minutes | Not affected |
+| **Claude usage** | Your normal plan limits | Your normal plan limits | Your normal plan limits |
+
+**Why you might prefer PocketPigeon**
+
+- **There’s no session to lose.** Each message starts Claude, picks up your conversation and exits. Restart your Mac, log in, and the same chat carries on.
+- **It runs your real tests.** Claude works in the folders you use, with your tools, your local services and your uncommitted changes.
+- **It doesn’t cost extra.** PocketPigeon is free, and when Claude Code is signed in with your Claude plan, its runs [count towards the same limits](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan).
+- **It avoids reloading long chats.** After a break, it starts fresh with your last three exchanges instead of processing the whole conversation again.
+- **It lives where you already chat.** Use Telegram on any phone or computer, with one chat for all your repos.
+- **You can change it.** The whole bot is one file you can read and edit.
+
+**When something else fits better**
+
+- **Remote Control** lets you approve actions from your phone, send photos and files, and steer a session that’s already open on your Mac.
+- **Cloud sessions** keep working when your Mac is off.
+- **Anthropic’s [Telegram channel](https://code.claude.com/docs/en/channels)**, a research preview, sends messages into a session you keep open.
+
+<sub>Compared with Claude’s documentation in December 2026.</sub>
 
 ## Read this before you install
 
