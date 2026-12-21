@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// PocketPigeon: a Telegram <-> Claude Code bridge. Send a message to your bot, Claude Code runs it
-// on this machine, and the reply comes back to the chat. No dependencies; Node 18+.
-import { spawn } from 'node:child_process';
+// PocketPigeon: a Telegram <-> Claude Code (or Codex) bridge. Send a message to your bot, the agent
+// runs it on this machine, and the reply comes back to the chat. No dependencies; Node 18+.
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,6 +25,17 @@ const CLAUDE_BIN = process.env.CLAUDE_BIN || 'claude';
 const CLAUDE_MODEL = process.env.CLAUDE_MODEL || '';
 const CLAUDE_EFFORT = process.env.CLAUDE_EFFORT || '';
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+// Codex (OpenAI's coding agent CLI), chosen per chat with /agent. Uses its own login and ~/.codex config.
+const CODEX_BIN = process.env.CODEX_BIN || 'codex';
+const CODEX_MODEL = process.env.CODEX_MODEL || '';
+const CODEX_EFFORT = process.env.CODEX_EFFORT || '';
+// read-only, workspace-write or danger-full-access. By default it follows CLAUDE_PERMISSION_MODE.
+const CODEX_SANDBOX =
+  process.env.CODEX_SANDBOX ||
+  { plan: 'read-only', bypassPermissions: 'danger-full-access' }[process.env.CLAUDE_PERMISSION_MODE] ||
+  'workspace-write';
+const AGENTS = { claude: 'Claude Code', codex: 'Codex' };
+const DEFAULT_AGENT = AGENTS[process.env.DEFAULT_AGENT] ? process.env.DEFAULT_AGENT : 'claude';
 // Extra Claude accounts: one config folder each (the layout the VS Code multi-account extension uses).
 const ACCOUNTS_DIR = expandHome(process.env.ACCOUNTS_DIR || '~/.claude-accounts');
 // Optional names to show instead of the defaults, e.g. ACCOUNT_NAMES=default:personal,acme:work
@@ -37,6 +48,7 @@ const AUTO_NEW_IDLE_MIN = Number(process.env.AUTO_NEW_IDLE_MIN || 60); // 0 turn
 const AUTO_NEW_MIN_TOKENS = Number(process.env.AUTO_NEW_MIN_TOKENS || 100_000);
 const LIMIT_TEXT = /usage limit|hit your (\w+ )?limit|limit reached|out of extra usage|rate.?limit/i;
 const TIMEOUT_MS = Number(process.env.CLAUDE_TIMEOUT_MIN || 60) * 60_000;
+// Added to the system prompt (Claude) or developer instructions (Codex) of every run.
 const SYSTEM_NOTE =
   process.env.CLAUDE_APPEND_SYSTEM_PROMPT ??
   'The user is prompting you from Telegram on their phone and cannot see your tool calls. ' +
@@ -53,15 +65,15 @@ const PERMISSION_TEXT = {
   bypassPermissions: 'bypassPermissions: everything runs without checks',
 };
 
-const help = (st) => `🤖 Claude Code on your Mac, from Telegram
+const help = (st) => `🤖 ${AGENTS[agentOf(st)]} on your computer, from Telegram
 
 HOW IT WORKS
-Send any message and Claude Code runs it on your Mac. A status message shows what it is doing (🔧 tools, 💬 notes), then the answer arrives as a new message. Very long answers come as a file.
+Send any message and ${AGENTS[agentOf(st)]} runs it on your computer. A status message shows what it is doing (🔧 tools, 💬 notes), then the answer arrives as a new message. Very long answers come as a file.
 Your next message continues the same conversation, so "now commit it" works. The conversation survives restarts.
 
 WHERE IT WORKS
 Right now: ${st.cwd.replace(os.homedir(), '~')}
-From ${DEFAULT_CWD.replace(os.homedir(), '~')} Claude can reach every repo inside. Just name it:
+From ${DEFAULT_CWD.replace(os.homedir(), '~')} it can reach every repo inside. Just name it:
 • "in my-app, why is the build failing?"
 • "what changed in api-server this week?"
 • "update the README in website"
@@ -76,12 +88,13 @@ COMMANDS
 /new – fresh conversation in the same folder
 /back – return to the conversation before the last /new or automatic fresh start
 /autonew on|off|<minutes> – start fresh by itself when you return to a long conversation after a break (now: ${autoNewText(st)})
-/effort <low|medium|high|xhigh|max|default> – how hard Claude thinks; kept until you change it (now: ${st.effort || CLAUDE_EFFORT || 'default'})
-/model <opus|sonnet|haiku|fable|default> – which model; kept until you change it (now: ${st.model || CLAUDE_MODEL || 'default'})
+/agent <claude|codex> – which coding agent answers (now: ${agentOf(st)})
+/effort <level|default> – how hard it thinks; kept until you change it (now: ${effortOf(st) || 'default'})
+/model <name|default> – which model; kept until you change it (now: ${modelOf(st) || 'default'})
 /stop – cancel the running task and anything queued
 /status – folder, session, queue, account, model, effort, permission mode
 /help – this message
-/cwd, /home and /new start a fresh conversation. Any other /command (like a skill) goes to Claude.
+/agent, /cwd, /home and /new start a fresh conversation. Any other /command (like a skill) goes to the agent.
 
 CLAUDE ACCOUNTS
 In use: ${accountOf(st).name}
@@ -91,11 +104,11 @@ Switching keeps the same conversation if the accounts share their projects folde
 
 GOOD TO KNOW
 • Messages sent while a task runs are queued and run in order.
-• Claude cannot ask you for permission mid-task. Mode: ${PERMISSION_TEXT[PERMISSION_MODE] ?? PERMISSION_MODE}.
+• Nobody can approve actions mid-task. ${permissionText(st)}.
 • Tasks stop after ${Math.round(TIMEOUT_MS / 60_000)} minutes.
 • Text only: photos and files are not read yet.
-• To continue at your Mac, get the session id from /status and run "claude --resume <id>" in the same folder.
-• The Mac must be awake and online. Closing the lid on battery puts it to sleep.
+• To continue at your desk, get the session id from /status and run "${resumeCommand(st)}" in the same folder.
+• The computer must be awake and online. Closing a laptop lid on battery puts it to sleep.
 • Only your Telegram account can use this bot. Messages from anyone else are ignored.`;
 
 // ---- per-chat state, kept across restarts: { [chatId]: { cwd, sessionId } } ----
@@ -105,6 +118,18 @@ try {
 } catch {}
 const saveState = () => fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2));
 const chatState = (id) => (state[id] ??= { cwd: DEFAULT_CWD, sessionId: null });
+
+// ---- which agent a chat uses. The session id belongs to that agent. Claude's model and effort stay in
+// st.model / st.effort; Codex's are kept apart in st.codex, since their model names differ. ----
+const agentOf = (st) => (AGENTS[st.agent] ? st.agent : DEFAULT_AGENT);
+const prefsOf = (st) => (agentOf(st) === 'codex' ? (st.codex ??= {}) : st);
+const modelOf = (st) => prefsOf(st).model || (agentOf(st) === 'codex' ? CODEX_MODEL : CLAUDE_MODEL);
+const effortOf = (st) => prefsOf(st).effort || (agentOf(st) === 'codex' ? CODEX_EFFORT : CLAUDE_EFFORT);
+const resumeCommand = (st) => (agentOf(st) === 'codex' ? `${CODEX_BIN} resume <id>` : 'claude --resume <id>');
+const permissionText = (st) =>
+  agentOf(st) === 'codex'
+    ? `Codex sandbox: ${CODEX_SANDBOX}`
+    : `Mode: ${PERMISSION_TEXT[PERMISSION_MODE] ?? PERMISSION_MODE}`;
 
 // ---- in-memory job state: { [chatId]: { busy, child, stopped, queue } } ----
 const jobs = {};
@@ -190,15 +215,29 @@ async function handle(msg) {
       if (job.busy) return send(chatId, 'A task is running. Send /stop first.');
       const prev = st.previous;
       if (!prev) return send(chatId, 'There is no previous conversation to go back to.');
-      if (!transcriptPath(prev.sessionId, accountOf(st))) {
+      const prevAgent = AGENTS[prev.agent] ? prev.agent : 'claude';
+      if (prevAgent === 'claude' && !transcriptPath(prev.sessionId, accountOf(st))) {
         return send(chatId, 'The previous conversation is not available on this account.');
       }
-      st.previous = st.sessionId ? { sessionId: st.sessionId, cwd: st.cwd } : null;
+      st.previous = st.sessionId ? { sessionId: st.sessionId, cwd: st.cwd, agent: agentOf(st) } : null;
       st.sessionId = prev.sessionId;
       st.cwd = prev.cwd;
+      st.agent = prevAgent;
       st.keepSession = prev.sessionId; // asked for by name, so auto-new leaves it alone for one message
       saveState();
-      return send(chatId, `Back in the previous conversation. Folder: ${st.cwd}\nYour next message continues it.`);
+      return send(chatId, `Back in the previous ${AGENTS[prevAgent]} conversation. Folder: ${st.cwd}\nYour next message continues it.`);
+    }
+
+    case '/agent': {
+      const name = arg.toLowerCase();
+      if (!name) return send(chatId, `Agent: ${AGENTS[agentOf(st)]}\nSwitch with ${Object.keys(AGENTS).map((a) => `/agent ${a}`).join(' or ')}`);
+      if (!AGENTS[name]) return send(chatId, `Use one of: ${Object.keys(AGENTS).join(', ')}.`);
+      if (name === agentOf(st)) return send(chatId, `Already using ${AGENTS[name]}.`);
+      if (job.busy) return send(chatId, 'A task is running. Send /stop first.');
+      startFresh(st);
+      st.agent = name;
+      saveState();
+      return send(chatId, `Now using ${AGENTS[name]}, in a fresh conversation. Folder: ${st.cwd}\n/back returns to the previous one.`);
     }
 
     case '/autonew': {
@@ -223,14 +262,17 @@ async function handle(msg) {
         chatId,
         [
           `Folder: ${st.cwd}`,
+          `Agent: ${AGENTS[agentOf(st)]}`,
           `Session: ${st.sessionId ?? 'none (next message starts one)'}`,
           `Running: ${job.busy ? `yes, ${job.queue.length} queued` : 'no'}`,
-          `Account: ${accountLine(accountOf(st))}`,
-          `Auto-new: ${autoNewText(st)}`,
-          `Model: ${st.model || CLAUDE_MODEL || 'Claude Code default'}`,
-          `Effort: ${st.effort || CLAUDE_EFFORT || 'Claude Code default'}`,
-          `Permission mode: ${PERMISSION_MODE}`,
-        ].join('\n'),
+          agentOf(st) === 'claude' ? `Account: ${accountLine(accountOf(st))}` : null,
+          `Auto-new: ${agentOf(st) === 'claude' ? autoNewText(st) : 'Claude Code only'}`,
+          `Model: ${modelOf(st) || `${AGENTS[agentOf(st)]} default`}`,
+          `Effort: ${effortOf(st) || `${AGENTS[agentOf(st)]} default`}`,
+          agentOf(st) === 'claude' ? `Permission mode: ${PERMISSION_MODE}` : `Sandbox: ${CODEX_SANDBOX}`,
+        ]
+          .filter(Boolean)
+          .join('\n'),
       );
 
     case '/accounts':
@@ -259,23 +301,29 @@ async function handle(msg) {
       );
     }
 
-    // Each message is a new `claude -p` run, so Claude's own /effort and /model would only last
-    // one message. The bridge keeps them per chat and passes them to every run instead.
+    // Each message is a new agent run, so the agent's own /effort and /model would only last one
+    // message. The bridge keeps them per chat (and per agent) and passes them to every run instead.
     case '/effort': {
       const level = arg.toLowerCase();
-      if (!level) return send(chatId, `Effort: ${st.effort || CLAUDE_EFFORT || 'Claude Code default'}\nSet it with /effort ${EFFORTS.join(' | ')} | default`);
-      if (level !== 'default' && !EFFORTS.includes(level)) return send(chatId, `Use one of: ${EFFORTS.join(', ')}, default.`);
-      st.effort = level === 'default' ? null : level;
+      const codex = agentOf(st) === 'codex';
+      const choices = codex ? 'low | medium | high | xhigh | … (what your model supports)' : EFFORTS.join(' | ');
+      const now = () => effortOf(st) || `${AGENTS[agentOf(st)]} default`;
+      if (!level) return send(chatId, `Effort: ${now()}\nSet it with /effort ${choices} | default`);
+      const valid = codex ? /^[a-z]+$/.test(level) : EFFORTS.includes(level);
+      if (level !== 'default' && !valid) return send(chatId, `Use one of: ${choices}, default.`);
+      prefsOf(st).effort = level === 'default' ? null : level;
       saveState();
-      return send(chatId, `Effort: ${st.effort || CLAUDE_EFFORT || 'Claude Code default'}. Applies from your next message and stays until you change it.`);
+      return send(chatId, `Effort: ${now()}. Applies from your next message and stays until you change it.`);
     }
 
     case '/model': {
-      if (!arg) return send(chatId, `Model: ${st.model || CLAUDE_MODEL || 'Claude Code default'}\nSet it with /model opus | sonnet | haiku | fable | <full model id> | default`);
+      const now = () => modelOf(st) || `${AGENTS[agentOf(st)]} default`;
+      const examples = agentOf(st) === 'codex' ? '<model name from codex>' : 'opus | sonnet | haiku | fable | <full model id>';
+      if (!arg) return send(chatId, `Model: ${now()}\nSet it with /model ${examples} | default`);
       if (!/^[\w.:\-[\]]+$/.test(arg)) return send(chatId, 'That does not look like a model name.');
-      st.model = arg.toLowerCase() === 'default' ? null : arg;
+      prefsOf(st).model = arg.toLowerCase() === 'default' ? null : arg;
       saveState();
-      return send(chatId, `Model: ${st.model || CLAUDE_MODEL || 'Claude Code default'}. Applies from your next message and stays until you change it.`);
+      return send(chatId, `Model: ${now()}. Applies from your next message and stays until you change it.`);
     }
 
     case '/repos': {
@@ -304,7 +352,7 @@ async function handle(msg) {
       return send(chatId, `Folder: ${found.dir}\nStarted a fresh conversation.`);
     }
 
-    default: // anything else, including other /commands, goes to Claude
+    default: // anything else, including other /commands, goes to the agent
       job.queue.push(text);
       if (job.busy) return send(chatId, `Queued (${job.queue.length} waiting). /stop cancels everything.`);
       return drain(chatId);
@@ -336,10 +384,11 @@ async function runPrompt(chatId, prompt) {
   const st = chatState(chatId);
   const job = jobOf(chatId);
   const acct = accountOf(st);
-  const run = await runClaude(chatId, (await autoNew(chatId, st, prompt)) + prompt, acct);
+  const run = await runAgent(chatId, (await autoNew(chatId, st, prompt)) + prompt, acct);
   if (!run.limited || job.stopped) return;
-  markLimited(acct.id, run.resetsAt);
-  await send(chatId, `⛔ ${acct.name} hit its usage limit${run.resetsAt ? ` (resets ${fmtTime(run.resetsAt)})` : ''}. Send your message again after it resets.`);
+  if (agentOf(st) === 'claude') markLimited(acct.id, run.resetsAt);
+  const who = agentOf(st) === 'claude' ? acct.name : 'Codex';
+  await send(chatId, `⛔ ${who} hit its usage limit${run.resetsAt ? ` (resets ${fmtTime(run.resetsAt)})` : ''}. Send your message again after it resets.`);
 }
 
 // ---- auto-new ----
@@ -349,7 +398,7 @@ const autoNewText = (st) =>
 const kTokens = (n) => `${Math.round(n / 1000)}k tokens`;
 
 function startFresh(st) {
-  if (st.sessionId) st.previous = { sessionId: st.sessionId, cwd: st.cwd };
+  if (st.sessionId) st.previous = { sessionId: st.sessionId, cwd: st.cwd, agent: agentOf(st) };
   st.sessionId = null;
   delete st.keepSession;
   saveState();
@@ -358,7 +407,7 @@ function startFresh(st) {
 // Starts a fresh conversation if this one is long and has been idle. Returns a note to put before the
 // user's message, with the last few exchanges, or '' to carry on as normal.
 async function autoNew(chatId, st, prompt) {
-  if (!st.sessionId || !autoNewMin(st)) return '';
+  if (!st.sessionId || !autoNewMin(st) || agentOf(st) !== 'claude') return ''; // reads Claude's transcripts
   if (prompt.startsWith('/')) return ''; // commands like /compact are about the current conversation
   if (st.keepSession === st.sessionId) {
     delete st.keepSession;
@@ -444,11 +493,12 @@ function readTranscript(file) {
   return out;
 }
 
-// One `claude -p` run on one account. Returns { limited, resetsAt } so runPrompt can say when to try again.
-async function runClaude(chatId, prompt, acct) {
+// One agent run (Claude Code or Codex). Returns { limited, resetsAt } so runPrompt can say when to try again.
+async function runAgent(chatId, prompt, acct) {
   const st = chatState(chatId);
   const job = jobOf(chatId);
-  const multi = listAccounts().length > 1;
+  const agent = agentOf(st);
+  const multi = agent === 'claude' && listAccounts().length > 1;
   job.stopped = false;
   const started = Date.now();
   const log = [];
@@ -456,7 +506,7 @@ async function runClaude(chatId, prompt, acct) {
   let editTimer = null;
   let lastEdit = 0;
 
-  const on = multi ? ` · ${acct.name}` : '';
+  const on = multi ? ` · ${acct.name}` : agent === 'codex' ? ' · Codex' : '';
   const status = await send(chatId, `⏳ Working…${on}`);
   const render = (head) => [head, ...log.slice(-8)].join('\n').slice(0, 4096);
   const editStatus = (text) =>
@@ -476,23 +526,25 @@ async function runClaude(chatId, prompt, acct) {
     scheduleEdit();
   }, 5000);
 
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', PERMISSION_MODE];
-  if (st.sessionId) args.push('--resume', st.sessionId);
-  if (st.model || CLAUDE_MODEL) args.push('--model', st.model || CLAUDE_MODEL);
-  if (st.effort || CLAUDE_EFFORT) args.push('--effort', st.effort || CLAUDE_EFFORT);
-  for (const dir of ADD_DIRS) args.push('--add-dir', dir);
   const note = [SYSTEM_NOTE, repoNote(st.cwd)].filter(Boolean).join('\n\n');
-  if (note) args.push('--append-system-prompt', note);
-
-  const child = spawn(CLAUDE_BIN, args, { cwd: st.cwd, env: childEnv(acct), stdio: ['pipe', 'pipe', 'pipe'] });
+  const { bin, args } = agent === 'codex' ? codexArgs(st, note) : claudeArgs(st, note);
+  let child;
+  try {
+    child = spawnCli(bin, args, { cwd: st.cwd, env: childEnv(acct), stdio: ['pipe', 'pipe', 'pipe'] });
+  } catch (err) {
+    finished = true;
+    clearInterval(heartbeat);
+    await editStatus(`❌ Could not start ${AGENTS[agent]}: ${err.message}`);
+    return { limited: false };
+  }
   job.child = child;
   child.stdin.on('error', () => {});
   child.stdin.end(prompt); // via stdin, so a prompt starting with "-" is never read as a flag
 
-  let result = null;
-  let sessionId = null;
-  let rejected = null; // rate_limit_event with status "rejected": this account is blocked
-  let warned = false;
+  // What the run reports, in the same shape for both agents.
+  const run = { sessionId: null, done: false, ok: false, text: '', turns: 0, rejected: null, apiStatus: null };
+  const ctx = { acct, log, run, scheduleEdit, warned: false };
+  const onEvent = agent === 'codex' ? codexEvent : claudeEvent;
   let stderr = '';
   let buf = '';
   child.stdout.on('data', (data) => {
@@ -507,25 +559,7 @@ async function runClaude(chatId, prompt, acct) {
       } catch {
         continue;
       }
-      if (ev.session_id) sessionId = ev.session_id;
-      if (ev.type === 'result') result = ev;
-      if (ev.type === 'rate_limit_event' && ev.rate_limit_info) {
-        const info = ev.rate_limit_info;
-        recordUsage(acct.id, info);
-        if (info.status === 'rejected') rejected = info;
-        if (info.status === 'allowed_warning' && !warned) {
-          warned = true;
-          log.push(`⚠️ ${acct.name} is close to its limit: ${usageText(acct.id)}`);
-          scheduleEdit();
-        }
-      }
-      if (ev.type === 'assistant' && !ev.parent_tool_use_id) {
-        for (const block of ev.message?.content ?? []) {
-          if (block.type === 'tool_use') log.push(describeTool(block.name, block.input));
-          else if (block.type === 'text' && block.text.trim()) log.push(`💬 ${oneLine(block.text, 120)}`);
-        }
-        scheduleEdit();
-      }
+      onEvent(ev, ctx);
     }
   });
   child.stderr.on('data', (data) => {
@@ -550,28 +584,29 @@ async function runClaude(chatId, prompt, acct) {
   clearTimeout(editTimer);
   clearInterval(heartbeat);
   job.child = null;
-  if (sessionId) {
-    st.sessionId = sessionId;
+  if (run.sessionId) {
+    st.sessionId = run.sessionId;
     saveState();
   }
 
-  const ok = result && !result.is_error;
+  const ok = run.done && run.ok;
 
-  // A failed run counts as a usage limit if Claude said so in any of the places it can.
+  // A failed run counts as a usage limit if the agent said so in any of the places it can.
   // (A "rejected" event alone is not enough: Claude can fall back to another model and still succeed.)
-  const failText = `${result?.result ?? ''}\n${stderr}`;
-  const limited =
-    !ok && !job.stopped && (Boolean(rejected) || result?.api_error_status === 429 || LIMIT_TEXT.test(failText));
+  const failText = `${run.text}\n${stderr}`;
+  const limited = !ok && !job.stopped && (Boolean(run.rejected) || run.apiStatus === 429 || LIMIT_TEXT.test(failText));
   if (limited) {
     while (log.length && log.at(-1).startsWith('💬')) log.pop();
-    await editStatus(render(`⛔ Usage limit on ${acct.name} after ${fmtDuration(Date.now() - started)}`));
-    return { limited: true, resetsAt: rejected?.resetsAt ? rejected.resetsAt * 1000 : rejectedReset(acct.id) };
+    const who = agent === 'codex' ? 'Codex' : acct.name;
+    await editStatus(render(`⛔ Usage limit on ${who} after ${fmtDuration(Date.now() - started)}`));
+    const resetsAt = run.rejected?.resetsAt ? run.rejected.resetsAt * 1000 : agent === 'claude' ? rejectedReset(acct.id) : null;
+    return { limited: true, resetsAt };
   }
 
   const head = job.stopped ? '🛑 Stopped' : ok ? '✅ Done' : '❌ Failed';
-  const turns = result?.num_turns ? ` · ${result.num_turns} turns` : '';
+  const turns = run.turns ? ` · ${run.turns} turns` : '';
   // The answer is sent as its own message, so drop its preview from the status log.
-  if (result?.result) while (log.length && log.at(-1).startsWith('💬')) log.pop();
+  if (run.text) while (log.length && log.at(-1).startsWith('💬')) log.pop();
   if (ok && !log.some((line) => line.startsWith('🔧'))) {
     // No tools used: the status adds nothing beyond the answer itself.
     await tg('deleteMessage', { chat_id: chatId, message_id: status.message_id }).catch(() =>
@@ -579,12 +614,116 @@ async function runClaude(chatId, prompt, acct) {
     );
   } else await editStatus(render(`${head} in ${fmtDuration(Date.now() - started)}${turns}`));
 
-  if (result?.result) await sendLong(chatId, result.result);
+  if (run.text) await sendLong(chatId, run.text);
   else if (!job.stopped) {
-    const hint = st.sessionId && /session|resume/i.test(stderr) ? '\nIf the session is broken, send /new.' : '';
-    await send(chatId, `Claude exited (code ${code}) without a reply.\n${stderr.trim().slice(-1500)}${hint}`);
+    const hint = st.sessionId && /session|resume|thread/i.test(stderr) ? '\nIf the session is broken, send /new.' : '';
+    const errors = stderr.split('\n').filter((l) => !/^\S+Z\s+(WARN|INFO|DEBUG|TRACE)\b/.test(l)).join('\n');
+    await send(chatId, `${AGENTS[agent]} exited (code ${code}) without a reply.\n${errors.trim().slice(-1500)}${hint}`);
   }
   return { limited: false };
+}
+
+// ---- Claude Code: `claude -p --output-format stream-json` ----
+function claudeArgs(st, note) {
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', PERMISSION_MODE];
+  if (st.sessionId) args.push('--resume', st.sessionId);
+  if (modelOf(st)) args.push('--model', modelOf(st));
+  if (effortOf(st)) args.push('--effort', effortOf(st));
+  for (const dir of ADD_DIRS) args.push('--add-dir', dir);
+  if (note) args.push('--append-system-prompt', note);
+  return { bin: CLAUDE_BIN, args };
+}
+
+function claudeEvent(ev, ctx) {
+  const { acct, log, run, scheduleEdit } = ctx;
+  if (ev.session_id) run.sessionId = ev.session_id;
+  if (ev.type === 'result') {
+    run.done = true;
+    run.ok = !ev.is_error;
+    run.text = ev.result ?? '';
+    run.turns = ev.num_turns ?? 0;
+    run.apiStatus = ev.api_error_status ?? null;
+  }
+  if (ev.type === 'rate_limit_event' && ev.rate_limit_info) {
+    const info = ev.rate_limit_info;
+    recordUsage(acct.id, info);
+    if (info.status === 'rejected') run.rejected = info; // this account is blocked
+    if (info.status === 'allowed_warning' && !ctx.warned) {
+      ctx.warned = true;
+      log.push(`⚠️ ${acct.name} is close to its limit: ${usageText(acct.id)}`);
+      scheduleEdit();
+    }
+  }
+  if (ev.type === 'assistant' && !ev.parent_tool_use_id) {
+    for (const block of ev.message?.content ?? []) {
+      if (block.type === 'tool_use') log.push(describeTool(block.name, block.input));
+      else if (block.type === 'text' && block.text.trim()) log.push(`💬 ${oneLine(block.text, 120)}`);
+    }
+    scheduleEdit();
+  }
+}
+
+// ---- Codex: `codex exec --json`, or `codex exec resume <id>` to continue a conversation ----
+// Codex runs commands in its own sandbox and, run like this, never stops to ask for approval.
+function codexArgs(st, note) {
+  const toml = (v) => JSON.stringify(v); // a JSON string or array of strings is valid TOML
+  const args = ['exec'];
+  if (st.sessionId) args.push('resume');
+  args.push('--json', '--skip-git-repo-check', '-c', `sandbox_mode=${toml(CODEX_SANDBOX)}`);
+  if (ADD_DIRS.length) args.push('-c', `sandbox_workspace_write.writable_roots=${toml(ADD_DIRS)}`);
+  if (modelOf(st)) args.push('-m', modelOf(st));
+  if (effortOf(st)) args.push('-c', `model_reasoning_effort=${toml(effortOf(st))}`);
+  if (note) args.push('-c', `developer_instructions=${toml(note)}`); // used when a conversation starts
+  if (st.sessionId) args.push(st.sessionId);
+  args.push('-'); // the prompt comes on stdin
+  return { bin: CODEX_BIN, args };
+}
+
+function codexEvent(ev, { log, run, scheduleEdit }) {
+  const item = ev.item ?? {};
+  if (ev.type === 'thread.started') run.sessionId = ev.thread_id;
+  else if (ev.type === 'turn.completed') {
+    run.done = run.ok = true;
+    run.text = run.lastMessage ?? ''; // the turn's last message is the answer
+  } else if (ev.type === 'turn.failed' || ev.type === 'error') {
+    const { message, status } = codexError(ev.error?.message ?? ev.message);
+    if (status === 429) run.apiStatus = 429;
+    if (ev.type === 'turn.failed') run.done = true;
+    run.text = `Codex failed: ${message}`;
+  } else if (ev.type === 'item.started' && item.type === 'command_execution') {
+    log.push(`🔧 Shell: ${oneLine(unwrapShell(item.command ?? ''), 90)}`);
+  } else if (ev.type === 'item.completed') {
+    if (item.type === 'agent_message' && item.text?.trim()) {
+      run.lastMessage = item.text;
+      log.push(`💬 ${oneLine(item.text, 120)}`);
+    } else if (item.type === 'file_change') {
+      for (const c of item.changes ?? []) log.push(`🔧 ${c.kind === 'add' ? 'Write' : c.kind === 'delete' ? 'Delete' : 'Edit'}: ${oneLine(c.path ?? '', 90)}`);
+    } else if (item.type === 'mcp_tool_call') log.push(`🔧 ${item.server ?? 'mcp'}.${item.tool ?? 'tool'}`);
+    else if (item.type === 'web_search') log.push(`🔧 WebSearch: ${oneLine(item.query ?? '', 90)}`);
+    else if (item.type === 'error' && item.message) {
+      const line = `⚠️ ${oneLine(item.message, 120)}`;
+      if (log.includes(line)) return; // Codex repeats some warnings
+      log.push(line);
+    }
+    else return;
+  } else return;
+  scheduleEdit();
+}
+
+// Codex error messages are often a JSON API error inside a string. Returns { message, status }.
+function codexError(message = 'unknown error') {
+  try {
+    const e = JSON.parse(message);
+    return { message: e.error?.message ?? e.message ?? message, status: e.status ?? e.error?.status ?? null };
+  } catch {
+    return { message, status: /\b429\b/.test(message) ? 429 : null };
+  }
+}
+
+// "/bin/zsh -lc 'npm test'" -> "npm test"
+function unwrapShell(cmd) {
+  const m = cmd.match(/^\S*(?:sh|bash|zsh|pwsh|powershell)(?:\.exe)?"?\s+(?:-\w+\s+)*(['"])([\s\S]*)\1$/i);
+  return m ? m[2] : cmd;
 }
 
 function childEnv(acct) {
@@ -601,7 +740,7 @@ function childEnv(acct) {
 // ---------------------------------------------------------------- accounts
 // Same layout as the VS Code "Claude Code Multi-Account" extension: the default account is ~/.claude
 // (with ~/.claude.json); each extra account is a config folder in ~/.claude-accounts, used by running
-// claude with CLAUDE_CONFIG_DIR=<folder>. Each folder has its own login in the macOS keychain.
+// claude with CLAUDE_CONFIG_DIR=<folder>. Each folder has its own login (in the keychain on macOS).
 function listAccounts() {
   const accounts = [];
   const add = (id, dir) => {
@@ -645,7 +784,7 @@ function findAccount(arg, accounts) {
 
 // Switches the chat to an account. Returns true if the conversation carries over.
 function useAccount(st, acct) {
-  const kept = sharesHistory(accountOf(st), acct);
+  const kept = agentOf(st) !== 'claude' || sharesHistory(accountOf(st), acct);
   st.account = acct.id;
   if (!kept) st.sessionId = null;
   saveState();
@@ -724,8 +863,61 @@ function fmtTime(ms) {
   return d.toLocaleString(undefined, today ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 }
 
+// ---------------------------------------------------------------- starting and stopping the agent
+// On macOS and Linux this is a plain spawn. On Windows, npm installs CLIs as .cmd files, which Node can
+// only start through cmd.exe, so those run there with every argument escaped for it.
+function spawnCli(bin, args, opts) {
+  if (process.platform !== 'win32') return spawn(bin, args, opts);
+  const file = findOnPath(bin) ?? bin;
+  if (!/\.(cmd|bat)$/i.test(file)) return spawn(file, args, opts);
+  const meta = /([()\][%!^"`<>&|;, *?])/g;
+  const escapeArg = (arg) => {
+    arg = String(arg).replace(/\r?\n/g, ' '); // a line break would end the cmd.exe command
+    // Quote it for the program's own parser: backslashes before a " (or before the closing quote) are doubled,
+    // and each " gets one more backslash.
+    let quoted = '';
+    let slashes = 0;
+    for (const ch of arg) {
+      if (ch === '\\') slashes++;
+      else {
+        quoted += ch === '"' ? `${'\\'.repeat(slashes * 2 + 1)}"` : '\\'.repeat(slashes) + ch;
+        slashes = 0;
+      }
+    }
+    quoted = `"${quoted}${'\\'.repeat(slashes * 2)}"`;
+    return quoted.replace(meta, '^$1').replace(meta, '^$1'); // ^ twice: the .cmd file passes it through cmd.exe again
+  };
+  const line = [file.replace(meta, '^$1'), ...args.map(escapeArg)].join(' ');
+  if (line.length > 8000) {
+    throw new Error(
+      `the command for ${path.basename(file)} is ${line.length} characters, more than cmd.exe accepts (8191). ` +
+        'Use the native .exe installer, or set PROJECT_ROOTS to a folder with fewer repos.',
+    );
+  }
+  return spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], { ...opts, windowsVerbatimArguments: true });
+}
+
+// Windows only: the file `name` runs as, using PATH and PATHEXT the way cmd.exe does.
+function findOnPath(name) {
+  const exts = (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
+  const names = exts.some((e) => name.toLowerCase().endsWith(e.toLowerCase())) ? [name] : exts.map((e) => name + e);
+  const dirs = /[\\/]/.test(name) ? [''] : (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  for (const dir of dirs) {
+    for (const n of names) {
+      const file = path.resolve(dir.replace(/^"|"$/g, ''), n);
+      if (fs.existsSync(file)) return file;
+    }
+  }
+  return null;
+}
+
 function killChild(child) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  if (process.platform === 'win32') {
+    // Windows has no SIGINT for other processes, and with cmd.exe in between the agent is a grandchild.
+    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' }).on('error', () => child.kill());
+    return;
+  }
   child.kill('SIGINT');
   setTimeout(() => {
     if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
@@ -740,7 +932,7 @@ function describeTool(name, input = {}) {
 }
 
 // ---------------------------------------------------------------- repos
-const SKIP_DIRS = new Set(['node_modules', 'Library', 'dist', 'build', 'target', 'vendor', '.venv', 'venv']);
+const SKIP_DIRS = new Set(['node_modules', 'Library', 'AppData', 'dist', 'build', 'target', 'vendor', '.venv', 'venv']);
 
 // Git repos under PROJECT_ROOTS, up to 3 levels deep. A repo's own subfolders are searched too,
 // so a parent folder that is itself a repo (or holds worktrees) does not hide what is inside it.
@@ -840,7 +1032,7 @@ function splitList(s) {
   return (s || '').split(',').map((x) => x.trim()).filter(Boolean);
 }
 function expandHome(p) {
-  return p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p;
+  return p === '~' || p.startsWith('~/') || p.startsWith('~\\') ? path.join(os.homedir(), p.slice(1)) : p;
 }
 // Follows symlinks, so folder paths can be compared as text. A missing folder is returned unchanged.
 function realDir(p) {
@@ -895,7 +1087,15 @@ const releasePid = () => {
 };
 process.on('exit', () => {
   releasePid();
-  for (const job of Object.values(jobs)) if (job.child) job.child.kill('SIGTERM');
+  for (const job of Object.values(jobs)) {
+    if (!job.child) continue;
+    if (process.platform !== 'win32') job.child.kill('SIGTERM');
+    else {
+      try {
+        execFileSync('taskkill', ['/pid', String(job.child.pid), '/T', '/F'], { stdio: 'ignore' });
+      } catch {}
+    }
+  }
 });
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0));
 
@@ -906,19 +1106,21 @@ await tg('setMyCommands', {
     { command: 'new', description: 'Start a fresh conversation' },
     { command: 'back', description: 'Return to the previous conversation' },
     { command: 'autonew', description: 'Start fresh after a long break: on, off or minutes' },
+    { command: 'agent', description: 'Coding agent: claude or codex' },
     { command: 'stop', description: 'Cancel the running task' },
     { command: 'status', description: 'Folder, session and what is running' },
     { command: 'repos', description: 'List your repos' },
     { command: 'cwd', description: 'Focus on one repo: /cwd <name or number>' },
     { command: 'home', description: 'Back to the folder with all repos' },
-    { command: 'effort', description: 'Thinking level: low, medium, high, xhigh, max' },
-    { command: 'model', description: 'Model: opus, sonnet, haiku, fable' },
+    { command: 'effort', description: 'Thinking level, e.g. low, medium, high' },
+    { command: 'model', description: 'Which model the agent uses' },
     { command: 'account', description: 'List Claude accounts, or switch: /account <name>' },
     { command: 'help', description: 'How this works' },
   ],
 }).catch(() => {});
 console.log(
-  `@${me.username} is online. Folder: ${DEFAULT_CWD}. Permission mode: ${PERMISSION_MODE}. ` +
+  `@${me.username} is online. Folder: ${DEFAULT_CWD}. Agent: ${DEFAULT_AGENT}. Permission mode: ${PERMISSION_MODE}, ` +
+    `Codex sandbox: ${CODEX_SANDBOX}. ` +
     `Allowed users: ${[...ALLOWED].join(', ') || 'none yet (setup mode: the bot replies with your id)'}`,
 );
 
