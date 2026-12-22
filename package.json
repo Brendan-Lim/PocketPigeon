@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Message Claude Code on your Mac from Telegram",
+  "description": "Message Claude Code or Codex on your Mac from Telegram",
   "license": "MIT",
   "engines": { "node": ">=18" },
   "scripts": {

@@ -9,14 +9,14 @@
 
 <br>
 
-**PocketPigeon lets you run Claude Code on your Mac by messaging a Telegram bot.**<br>
+**PocketPigeon lets you run Claude Code or Codex on your Mac by messaging a Telegram bot.**<br>
 Ask from your phone, watch each step as it happens, and get the answer in the chat.
 
 <br>
 
 [**Get started**](#get-started) &nbsp;·&nbsp; [**Why PocketPigeon?**](#why-not-just-use-remote-control) &nbsp;·&nbsp; [**Commands**](#commands) &nbsp;·&nbsp; [**Security**](#read-this-before-you-install)
 
-<sub>Free and open source &nbsp;·&nbsp; one file, no dependencies &nbsp;·&nbsp; Node 18 or later &nbsp;·&nbsp; macOS</sub>
+<sub>Free and open source &nbsp;·&nbsp; one file, no dependencies &nbsp;·&nbsp; Node 18 or later &nbsp;·&nbsp; macOS, with Windows and Linux in the foreground</sub>
 
 </div>
 
@@ -58,6 +58,12 @@ Come back to a long conversation after an hour and PocketPigeon starts a new one
 Conversations are ordinary Claude Code sessions. Get the ID from <code>/status</code> and run <code>claude --resume &lt;id&gt;</code> in the same folder.
 </td>
 </tr>
+<tr>
+<td colspan="2" valign="top">
+<b>Claude Code or Codex</b><br>
+Send <code>/agent codex</code> to hand the chat to OpenAI’s <a href="https://github.com/openai/codex">Codex CLI</a>, and <code>/agent claude</code> to switch back. Each agent keeps its own model and effort, and <code>/back</code> returns to the conversation you left.
+</td>
+</tr>
 </table>
 
 ## Why not just use Remote Control?
@@ -96,13 +102,14 @@ Claude Code already has good ways to work from your phone. **PocketPigeon is for
 
 - **Only listed users get through.** Messages from anyone else are ignored. Use the bot in a private chat: in a group, everyone can read its replies.
 - **Nobody can approve actions mid-task.** By default, Claude Code’s `auto` permission mode runs routine actions and blocks risky ones. Set `CLAUDE_PERMISSION_MODE=plan` if you want Claude to read and plan without changing anything.
+- **Codex works inside its sandbox.** Its default, `workspace-write`, lets it change files in the working folder but blocks network access, so commands such as `git push` fail. `plan` mode makes it read-only. Set `CODEX_SANDBOX` to change this.
 - **No open ports.** Your Mac asks Telegram for new messages, so nothing on it is exposed to the internet.
-- **Your messages pass through Telegram.** Bot chats are not end-to-end encrypted, so don’t send passwords or keys. Claude Code sends your prompts and the code it reads to Anthropic, as it does in your terminal.
+- **Your messages pass through Telegram.** Bot chats are not end-to-end encrypted, so don’t send passwords or keys. Claude Code sends your prompts and the code it reads to Anthropic, and Codex sends them to OpenAI, as they do in your terminal.
 - **Your settings stay on your Mac.** The bot token, chat state and logs are in the PocketPigeon folder and excluded from git. The token is also removed from the environment Claude runs in.
 
 ## Get started
 
-You need a Mac, [Node.js](https://nodejs.org) 18 or later, and [Claude Code](https://code.claude.com/docs) installed and signed in.
+You need a Mac, [Node.js](https://nodejs.org) 18 or later, and [Claude Code](https://code.claude.com/docs) installed and signed in. For Codex, also install [Codex](https://github.com/openai/codex) and sign in with `codex login`.
 
 **1 · Create a bot.** In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and copy the token. Want the pigeon as its profile picture? Send `/setuserpic` and upload [bot-avatar.png](docs/media/bot-avatar.png).
 
@@ -143,6 +150,17 @@ tail -f logs/bot.log     # see what it is doing
 
 </details>
 
+<details>
+<summary><strong>Windows or Linux</strong></summary>
+
+<br>
+
+The bot itself runs anywhere Node does. Follow steps 1 to 3, then keep `npm start` running in a terminal. The background service is for macOS only for now. On Windows, the `chmod` step isn’t needed.
+
+Windows support is new and hasn’t been tested on a Windows PC yet. If something breaks, please open an issue.
+
+</details>
+
 ## Commands
 
 Any other message goes to Claude, including slash commands such as `/compact` and your own skills.
@@ -156,6 +174,7 @@ Any other message goes to Claude, including slash commands such as `/compact` an
 | `/repos` | List your repos |
 | `/cwd <name or path>` | Focus on one repo or folder |
 | `/home` | Go back to all repos |
+| `/agent claude\|codex` | Choose which coding agent answers |
 | `/model`, `/effort` | Choose the model and how hard it thinks |
 | `/autonew on\|off\|<minutes>` | Control automatic fresh starts |
 | `/account` | List Claude accounts, or switch between them |
@@ -173,6 +192,9 @@ Any other message goes to Claude, including slash commands such as `/compact` an
 | `PROJECT_ROOTS` | `~/Documents` | Where your repos are, separated by commas |
 | `CLAUDE_PERMISSION_MODE` | `auto` | `auto`, `acceptEdits`, `plan` or `bypassPermissions` |
 | `CLAUDE_MODEL`, `CLAUDE_EFFORT` | Claude Code’s own | Defaults for every chat |
+| `DEFAULT_AGENT` | `claude` | `claude` or `codex` for new chats |
+| `CODEX_MODEL`, `CODEX_EFFORT` | Codex’s own | Defaults for chats that use Codex |
+| `CODEX_SANDBOX` | follows the permission mode | `read-only`, `workspace-write` or `danger-full-access` |
 | `CLAUDE_TIMEOUT_MIN` | `60` | Stop a task after this many minutes |
 | `AUTO_NEW_IDLE_MIN` | `60` | Idle minutes before a fresh start; `0` turns it off |
 | `AUTO_NEW_MIN_TOKENS` | `100000` | Only start fresh if the conversation is at least this long |
@@ -183,17 +205,17 @@ Any other message goes to Claude, including slash commands such as `/compact` an
 
 ## How it works
 
-**Each message is one `claude -p` run that resumes your conversation.**
+**Each message is one `claude -p` run (or `codex exec` with Codex) that resumes your conversation.**
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 300, "rankSpacing": 24, "nodeSpacing": 24}}}%%
 flowchart TD
     A["Your Telegram message"] --> B{"Allowed user?"}
     B -->|No| C["Ignored"]
-    B -->|Yes| D{"Long conversation,<br/>idle for an hour?"}
+    B -->|Yes| D{"Long conversation,<br/>idle for an hour?<br/>(Claude Code only)"}
     D -->|No| E["Resume it"]
     D -->|Yes| F["Start fresh with the<br/>last three exchanges"]
-    E --> G["Claude Code runs on your Mac"]
+    E --> G["Claude Code or Codex runs on your Mac"]
     F --> G
     G --> H["Live status, then the answer"]
 ```
@@ -205,13 +227,14 @@ The whole bot is in [bot.mjs](bot.mjs).
 ## What’s next
 
 - Photos and files. PocketPigeon reads text only for now.
-- A background service for Linux. The included one uses macOS `launchd`.
+- A background service for Linux and Windows. The included one uses macOS `launchd`.
+- Fresh starts after a break for Codex. They only work with Claude Code for now.
 
 ## Licence
 
 [MIT](LICENSE). Built with AI coding assistance.
 
-PocketPigeon is an independent project. It is not affiliated with or endorsed by Anthropic or Telegram.
+PocketPigeon is an independent project. It is not affiliated with or endorsed by Anthropic, OpenAI or Telegram.
 
 <br>
 
